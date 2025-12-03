@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useRef } from 'react';
 import Cropper from 'react-easy-crop';
 import { removeBackground as imglyRemoveBackground } from "@imgly/background-removal";
-import { Upload, Download, RefreshCcw, CheckCircle, Loader2 } from 'lucide-react';
+import { Upload, Download, RefreshCcw, CheckCircle, Loader2, Printer } from 'lucide-react';
 
 // --- UTILS: Canvas Helper to generate final image ---
 const createImage = (url) =>
@@ -115,6 +115,57 @@ export default function PassportPhotoApp() {
     }
   };
 
+  // --- NEW FEATURE: Generate 4x6 Printable Sheet ---
+  const handleDownloadSheet = async () => {
+    try {
+      // 1. Create a 4x6 inch canvas at 300 DPI (1800x1200 pixels)
+      const canvas = document.createElement('canvas');
+      canvas.width = 1800;
+      canvas.height = 1200;
+      const ctx = canvas.getContext('2d');
+
+      // 2. Fill background with white
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 3. Load the single cropped image
+      // We assume 'processedImage' is the source, but we need the CROPPED version.
+      // So we generate the single cropped image again first.
+      const singlePhotoUrl = await getCroppedImg(processedImage, croppedAreaPixels);
+      const img = await createImage(singlePhotoUrl);
+
+      // 4. Draw the 6 photos (3 columns, 2 rows)
+      // Each photo is 600x600.
+      const positions = [
+        { x: 0, y: 0 },    { x: 600, y: 0 },    { x: 1200, y: 0 }, // Top Row
+        { x: 0, y: 600 },  { x: 600, y: 600 },  { x: 1200, y: 600 }  // Bottom Row
+      ];
+
+      positions.forEach(pos => {
+        ctx.drawImage(img, pos.x, pos.y, 600, 600);
+        
+        // 5. Add Cut Lines (Light Gray Border)
+        // This helps users cut straight on white paper
+        ctx.strokeStyle = '#e5e7eb'; // Tailwind gray-200
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pos.x, pos.y, 600, 600);
+      });
+
+      // 6. Download
+      const sheetUrl = canvas.toDataURL('image/jpeg', 1.0);
+      const link = document.createElement('a');
+      link.href = sheetUrl;
+      link.download = 'Passport-Photo-4x6-Sheet.jpg';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+    } catch (e) {
+      console.error("Sheet generation failed", e);
+      alert("Could not generate sheet. Please try again.");
+    }
+  };
+
   const reset = () => {
     setImageSrc(null);
     setProcessedImage(null);
@@ -225,10 +276,31 @@ export default function PassportPhotoApp() {
               <CheckCircle size={32} />
             </div>
             <h2 className="text-2xl font-bold mb-2">Photo Ready!</h2>
-            <p className="text-gray-600 mb-8">Your photo has been downloaded. </p>
+            <p className="text-gray-600 mb-6 max-w-md mx-auto">
+              Your photo is processed. You can download the single image or a 4x6 sheet to print at a pharmacy.
+            </p>
+            
+            <div className="flex flex-col gap-3 max-w-xs mx-auto mb-8">
+              {/* Button 1: Download Single */}
+              <button 
+                onClick={handleDownload}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-all shadow-md"
+              >
+                <Download size={20} /> Download Single Photo
+              </button>
+
+              {/* Button 2: Download Sheet */}
+              <button 
+                onClick={handleDownloadSheet}
+                className="w-full bg-white border-2 border-blue-600 text-blue-700 hover:bg-blue-50 font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-all"
+              >
+                <Printer size={20} /> Download 4x6 Printable Sheet
+              </button>
+            </div>
+
             <button 
               onClick={reset}
-              className="inline-flex items-center gap-2 text-blue-600 font-semibold hover:underline"
+              className="inline-flex items-center gap-2 text-gray-500 font-medium hover:text-gray-800 hover:underline"
             >
               <RefreshCcw size={16} /> Create Another
             </button>
